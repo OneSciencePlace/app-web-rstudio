@@ -92,7 +92,9 @@ RUN chmod g=u /etc/passwd /etc/group
 # rely on, the course hook, its checks, the relay's configuration, and the two
 # scripts that run RStudio and its R sessions. Rprofile.site: where
 # install.packages() downloads from, and the project to open. logging.conf:
-# RStudio's log goes to the session's log.
+# where RStudio's logs go. rstudio-prefs.json: preferences for everyone, which a
+# user's own replace (RStudio's Terminal without WebSockets, so it uses
+# RStudio's own HTTP connection).
 COPY osp/ /app/osp/
 COPY entrypoint.sh /app/entrypoint.sh
 # Explicit modes. COPY preserves the build context's permissions, so a checkout
@@ -100,7 +102,7 @@ COPY entrypoint.sh /app/entrypoint.sh
 # `docker run --user`, or any user at all under Apptainer -- cannot even read.
 # Git only tracks the exec bit, so this is not something the repo can guarantee.
 RUN cat /app/osp/Rprofile.site >> "$(R RHOME)/etc/Rprofile.site" \
-    && mkdir -p /etc/rstudio && cp /app/osp/logging.conf /etc/rstudio/logging.conf \
+    && mkdir -p /etc/rstudio && cp /app/osp/logging.conf /app/osp/rstudio-prefs.json /etc/rstudio/ \
     && chmod -R a+rX /app /etc/rstudio "$(R RHOME)/etc" "$(R RHOME)/site-library" \
     && chmod 0755 /app/entrypoint.sh /app/osp/cran-repo /app/osp/osp-rstudio /app/osp/osp-rsession
 

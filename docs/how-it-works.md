@@ -68,14 +68,18 @@ removed. `entrypoint.sh` runs it as the session's user with:
 - its data directory, pid file, SQLite database and cookie key (new each
   session) in `$OSP_APP_SOCK_DIR/rstudio`;
 - `--rsession-config-file`, a file there with the R sessions' settings: the
-  folder to start in, the idle timeout, the CRAN address, and
-  `allow-terminal-websockets=0` (RStudio's Terminal then uses RStudio's own
-  HTTP connection);
+  folder to start in, the idle timeout and the CRAN address;
 - `--rsession-path=/app/osp/osp-rsession`. `rserver` starts R with an
   environment of its own making; this script adds the session's to it, hooks'
   settings included, and runs `rsession`.
 
-RStudio's log goes to the session's log (`/etc/rstudio/logging.conf`).
+RStudio Server's log goes to the session's log, and an R session's to a file, in
+`log/` under RStudio's record of the session (`/etc/rstudio/logging.conf`).
+
+`/etc/rstudio/rstudio-prefs.json` holds preferences for every user, which a
+user's own replace: `terminal_websockets` is off, so RStudio's Terminal uses
+RStudio's own HTTP connection. A user turns it on in Tools > Global Options >
+Terminal; RStudio then opens a TCP port on the machine's loopback for it.
 
 ## R and its packages
 
