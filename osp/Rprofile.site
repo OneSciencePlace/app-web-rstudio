@@ -1,0 +1,30 @@
+
+## Added by app-web-rstudio.
+local({
+    ## Where install.packages() downloads from: OSP_CRAN_REPO, which the session
+    ## sets, or the address this image's own packages came from. Posit Package
+    ## Manager has ready-built packages for this Ubuntu, and sends them to a
+    ## client that says which R and platform it is.
+    repo <- Sys.getenv("OSP_CRAN_REPO")
+    if (!nzchar(repo))
+        repo <- tryCatch(readLines("/app/osp/r-repo", n = 1L), error = function(e) "", warning = function(w) "")
+    if (nzchar(repo)) options(repos = c(CRAN = repo))
+    if (grepl("^https://packagemanager[.]posit[.]co/cran/__linux__/", repo))
+        options(BioC_mirror = sub("/cran/(__linux__/[^/]+)/.*$", "/bioconductor/\\1/latest", repo))
+    options(HTTPUserAgent = sprintf("R/%s R (%s)", getRversion(),
+                                    paste(getRversion(), R.version$platform, R.version$arch, R.version$os)))
+
+    ## The project to open (OSP_RSTUDIO_PROJECT): entrypoint.sh names its .Rproj
+    ## file in the file OSP_RSTUDIO_OPEN points at. The first R session opens it
+    ## and removes the file, so closing the project later is respected.
+    open <- Sys.getenv("OSP_RSTUDIO_OPEN")
+    if (nzchar(open) && file.exists(open))
+        setHook("rstudio.sessionInit", function(newSession) {
+            if (!file.exists(open)) return(invisible())
+            project <- readLines(open, n = 1L, warn = FALSE)
+            unlink(open)
+            if (requireNamespace("rstudioapi", quietly = TRUE) &&
+                is.null(rstudioapi::getActiveProject()) && file.exists(project))
+                rstudioapi::openProject(project)
+        }, action = "append")
+})

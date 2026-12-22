@@ -1,0 +1,24 @@
+# System packages (Ubuntu 26.04 names) for R: installed by /app/osp/install.sh.
+# R itself and RStudio Server are in the Dockerfile.
+
+# Everyday command-line tools, for RStudio's Terminal and its Git pane.
+git less nano-tiny vim-tiny unzip zip openssh-client
+
+# Compilers, for R packages with no ready-built version (and Rcpp code).
+build-essential gfortran cmake pkg-config
+
+# Libraries that common R packages are built with and use: curl, openssl,
+# xml2, and the fonts and image formats of ragg, systemfonts and textshaping.
+# (R's own package brings the linear algebra library, OpenBLAS.)
+libcurl4-openssl-dev libssl-dev libxml2-dev zlib1g-dev
+libfontconfig1-dev libfreetype-dev libharfbuzz-dev libfribidi-dev
+libpng-dev libjpeg-dev libtiff-dev libwebp-dev
+libgit2-dev libuv1-dev
+
+# Reports: pandoc (every R Markdown format), and TeX Live for PDF.
+pandoc
+texlive-latex-base texlive-latex-recommended texlive-latex-extra
+texlive-fonts-recommended texlive-xetex texlive-plain-generic lmodern
+
+# A plain font for plots.
+fonts-dejavu-core

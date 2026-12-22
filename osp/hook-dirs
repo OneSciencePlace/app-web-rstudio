@@ -1,0 +1,4 @@
+# app-web-rstudio's hook folders, read by /app/osp/install.sh (the kit's build
+# tools): <folder in an image's repository> <kind> [<directory in the image>].
+# What a hook may rely on: /app/osp/app-web-rstudio.md.
+session.d  hooks

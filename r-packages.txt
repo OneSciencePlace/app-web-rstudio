@@ -1,0 +1,12 @@
+# R packages for this image, one per line: installed by /app/osp/install.sh.
+# A plain name is a CRAN package; a name after "bioc/" is a Bioconductor
+# package. The versions are CRAN's of one day, R_CRAN_DATE in the Dockerfile.
+tidyverse
+data.table
+rmarkdown
+knitr
+shiny
+remotes
+
+# RStudio's own interface for R code; opens OSP_RSTUDIO_PROJECT.
+rstudioapi

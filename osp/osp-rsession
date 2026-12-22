@@ -1,0 +1,54 @@
+#!/bin/bash
+# osp-rsession <rsession arguments> - run RStudio's R session with the
+# session's environment, and end the whole session when R is quit.
+#
+# rserver (run with --rsession-path pointing here) starts each R session with
+# an environment of its own making. entrypoint.sh writes the session's own
+# environment, hooks' settings included, to rsession-env (NAME=value, each
+# ended by a zero byte) beside the rsession.conf that rserver passes as
+# --config-file. Here every name that rserver left unset is added from it,
+# and the few below take the session's value either way: HOME, for one, which
+# rserver takes from the uid's passwd entry (/home/ubuntu for uid 1000).
+conf=
+prev=
+for a in "$@"; do
+    case $a in --config-file=*) conf=${a#*=} ;; esac
+    [ "$prev" = --config-file ] && conf=$a
+    prev=$a
+done
+if [ -n "$conf" ] && [ -r "${conf%/*}/rsession-env" ]; then
+    while IFS= read -r -d '' pair; do
+        name=${pair%%=*}
+        [[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+        case $name in
+            HOME|TMPDIR|XDG_CACHE_HOME|LANG|TZ|PATH|R_LIBS_USER|RSTUDIO_DATA_HOME) export "$name=${pair#*=}" ;;
+            _|PWD|OLDPWD|SHLVL) ;;
+            *) [ -n "${!name+set}" ] || export "$name=${pair#*=}" ;;
+        esac
+    done < "${conf%/*}/rsession-env"
+fi
+
+# In the foreground, so R and what it starts take signals as usual. The traps
+# do nothing but keep this script until rsession has ended.
+trap : TERM INT HUP
+[ -z "$conf" ] || : 2>/dev/null > "${conf%/*}/abort.log"
+/usr/lib/rstudio-server/bin/rsession "$@"
+rc=$?
+
+# R was quit, and its workspace saved if that was asked for: with the power
+# button, with q(), or by RStudio's idle timeout. rsession then exits 0, and the
+# session ends. It exits with another status when R is to start again (Restart R;
+# a project opened, switched or closed) and when it fails. Terminate R exits 0
+# too, but to start again: the relay notes that request in abort.log.
+if [ "$rc" = 0 ] && [ -n "$conf" ]; then
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -s "${conf%/*}/abort.log" ] && exit "$rc"
+        sleep 0.1
+    done
+    pid=$(cat "${conf%/*/*}/supervisor.pid" 2>/dev/null)
+    if [[ $pid =~ ^[0-9]+$ ]]; then
+        echo "[osp-rsession] R was quit; ending the session" >&2
+        kill -USR1 "$pid"
+    fi
+fi
+exit "$rc"

@@ -1,0 +1,100 @@
+# relay.conf.template - one nginx between the gate and RStudio. Rendered at
+# start by entrypoint.sh with envsubst, which replaces only OSP_APP_SOCK_DIR
+# and RELAY_DIR (written as shell variables below); every other $variable is
+# nginx's own.
+#
+#   app.sock (the gate forwards here)  ->  rstudio.sock (RStudio Server)
+#
+# It does three things for RStudio: it makes RStudio's redirects relative, so
+# they work on any address the browser used (http://localhost:8787 in a local
+# run, a session's https:// address on OSP); it answers /osp-ready, which the
+# gate's /healthz asks for; and it notes RStudio's Terminate R request in
+# abort.log, for osp-rsession.
+
+worker_processes  1;
+daemon            off;
+pid               ${RELAY_DIR}/nginx.pid;
+error_log         stderr warn;
+
+events {
+    worker_connections  1024;
+}
+
+http {
+    # One word per Terminate R request.
+    map "$request_method:$uri" $osp_abort {
+        "POST:/rpc/abort" 1;
+        default           0;
+    }
+    log_format abort      'abort';
+    access_log            ${OSP_APP_SOCK_DIR}/rstudio/abort.log abort if=$osp_abort;
+    client_body_temp_path ${RELAY_DIR}/body;
+    proxy_temp_path       ${RELAY_DIR}/proxy;
+    fastcgi_temp_path     ${RELAY_DIR}/fastcgi;
+    uwsgi_temp_path       ${RELAY_DIR}/uwsgi;
+    scgi_temp_path        ${RELAY_DIR}/scgi;
+
+    server_tokens        off;
+    client_max_body_size 0;
+
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
+    # The Host header RStudio gets. The gate passes the host without its port,
+    # which is all there is on an https:// address. On an address with a port,
+    # as http://localhost:8787, a browser's Origin (localhost:8787) would
+    # differ from Host (localhost). When the Origin names this same host, its
+    # port is put back.
+    map "$http_origin|$host" $osp_host {
+        "~^https?://(?<osp_oh>[^/:]+)(?<osp_op>:[0-9]+)?/?\|(?P=osp_oh)$" "$osp_oh$osp_op";
+        default $host;
+    }
+
+    upstream osp_rstudio { server unix:${OSP_APP_SOCK_DIR}/rstudio.sock max_fails=0; }
+
+    server {
+        listen       unix:${OSP_APP_SOCK_DIR}/app.sock default_server;
+        server_name  _;
+        absolute_redirect off;
+
+        # Every proxy_set_header here, at server level, and none in the
+        # locations: nginx inherits proxy_set_header only into a location that
+        # sets none of its own. The forwarded headers are the gate's, passed on.
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $osp_host;
+        proxy_set_header   X-Real-IP         $http_x_real_ip;
+        proxy_set_header   X-Forwarded-For   $http_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header   X-Forwarded-Host  $http_x_forwarded_host;
+        proxy_set_header   Upgrade           $http_upgrade;
+        proxy_set_header   Connection        $connection_upgrade;
+        proxy_buffering    off;
+        proxy_read_timeout 86400s;
+        proxy_send_timeout 86400s;
+
+        # A redirect to this session's own address becomes a path. One that
+        # leads elsewhere (from a user's own Shiny app, say) is left alone.
+        proxy_redirect https://$osp_host/ /;
+        proxy_redirect http://$osp_host/  /;
+        proxy_redirect https://$host/     /;
+        proxy_redirect http://$host/      /;
+
+        location / {
+            proxy_pass http://osp_rstudio;
+        }
+
+        # Ready: RStudio answers its first page, with the page itself or a
+        # redirect.
+        location = /osp-ready {
+            proxy_pass             http://osp_rstudio/;
+            proxy_intercept_errors on;
+            error_page 301 302 303 307 = @ready;
+        }
+        location @ready {
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+    }
+}

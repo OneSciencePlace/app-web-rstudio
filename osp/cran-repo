@@ -1,0 +1,28 @@
+#!/bin/bash
+# cran-repo [value] - print the CRAN address that OSP_CRAN_REPO (or <value>)
+# stands for:
+#
+#   2026-12-15       CRAN as it was that day, from Posit Package Manager's
+#                    snapshot, ready-built for this Ubuntu
+#   latest           the same, today's CRAN
+#   https://...      any CRAN mirror or repository, as given
+#   (nothing)        the address this image's packages were installed from
+#                    (/app/osp/r-repo)
+#
+# Exits 1, with the reason on stderr, when the value is none of these.
+set -eu
+value=${1-${OSP_CRAN_REPO:-}}
+case $value in
+    '')
+        cat /app/osp/r-repo ;;
+    latest | 20[0-9][0-9]-[01][0-9]-[0-3][0-9])
+        # shellcheck disable=SC1091  # the image's
+        . /etc/os-release
+        printf 'https://packagemanager.posit.co/cran/__linux__/%s/%s\n' "$VERSION_CODENAME" "$value" ;;
+    *[!A-Za-z0-9._~:/@%+=\&?,-]*)
+        echo "cran-repo: '$value' has characters an address cannot have" >&2; exit 1 ;;
+    http://?* | https://?* | file:///?*)
+        printf '%s\n' "$value" ;;
+    *)
+        echo "cran-repo: '$value' is not a date (YYYY-MM-DD), 'latest' or an address (https://...)" >&2; exit 1 ;;
+esac
