@@ -183,8 +183,6 @@ esac
 
 # The R sessions' settings. The two block-suspend=0: a database connection, or
 # another object that cannot be saved, does not hold off the idle timeout.
-# allow-terminal-websockets=0: RStudio's Terminal talks to the browser over
-# RStudio's own HTTP connection.
 {
     printf 'session-default-working-dir=%s\n' "$_start_dir"
     printf 'session-default-new-project-dir=%s\n' "$OSP_WORK_DIR"
@@ -192,7 +190,6 @@ esac
     printf 'session-timeout-suspend=1\n'
     printf 'session-connections-block-suspend=0\n'
     printf 'session-external-pointers-block-suspend=0\n'
-    printf 'allow-terminal-websockets=0\n'
     printf 'r-cran-repos=%s\n' "$OSP_CRAN_REPO"
 } > "$RS_DIR/rsession.conf"
 printf 'provider=sqlite\ndirectory=%s\n' "$RS_DIR/db" > "$RS_DIR/database.conf"
