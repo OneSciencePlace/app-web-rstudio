@@ -8,7 +8,7 @@ rc=0
 miss() { printf '  missing: %s\n' "$*" >&2; rc=1; }
 bin=/usr/lib/rstudio-server/bin
 
-for p in R Rscript nginx envsubst curl pkill pgrep; do
+for p in R Rscript nginx envsubst curl git pkill pgrep; do
     command -v "$p" >/dev/null 2>&1 || miss "$p: no session will start"
 done
 for p in "$bin/rserver" "$bin/rsession"; do

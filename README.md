@@ -79,7 +79,9 @@ The image is built for Intel and AMD processors.
 A course puts its material (labs, data, instructions) in a folder on the
 system, and its app definition binds that folder read-only at `/course`:
 `--bind <folder>:/course:ro` (Apptainer) or `-v <folder>:/course:ro` (Docker).
-At the start of a session it is copied into the working directory:
+At the start of a session it is brought into the working directory.
+
+**Plain folders and files** are copied:
 
 - folders are made as real folders, so R can write into them;
 - files up to `OSP_SEED_LINK_MB` (10 MB) are copied; larger ones are links to
@@ -87,6 +89,22 @@ At the start of a session it is copied into the working directory:
 - nothing that exists is overwritten, so with a home that lasts students keep
   their edits and results, and a file they deleted comes back;
 - names starting with a dot are left out.
+
+**A Git repository** works too: a bare copy of it, mounted as `/course/<name>`
+(`git clone --bare <address> <name>` makes one). Its branch becomes the folder
+`<name>` in the working directory, and each new session merges in what has been
+added to the repository since:
+
+- students' own files and changes stay; where a student and the course changed
+  the same lines, the student's stay;
+- a file a student deleted or renamed comes back, as the course has it now;
+- when the course adds a file with the name of one of the student's own, the
+  student's is renamed, with the date and time in its name.
+
+During a session, `osp-course-update` in RStudio's Terminal brings in what is
+new. These are the rules of
+[nbgitpuller](https://nbgitpuller.readthedocs.io), which does this for
+JupyterLab.
 
 With `OSP_RSTUDIO_PROJECT` set to a folder of that material, RStudio opens on
 it. The start-up log says what was done (`[course] from /course into ...`).
@@ -140,7 +158,7 @@ box, as `NAME=value` ([docs/osp-app-setup.md](docs/osp-app-setup.md)).
 | `OSP_CRAN_REPO` | the day the image was built from | where `install.packages()` downloads from: a date (`2026-12-15`) for CRAN as it was that day, `latest`, or a repository's address |
 | `OSP_RSTUDIO_IDLE_MINUTES` | `0` (never) | minutes without activity after which RStudio saves R's workspace and the session ends |
 | `OSP_COURSE_DIR` | `/course` | where a course's material is mounted (read-only) |
-| `OSP_SEED_COURSE` | `1` | copy the course's material into the working directory at the start; `0` leaves it only in `OSP_COURSE_DIR` |
+| `OSP_SEED_COURSE` | `1` | bring the course's material into the working directory at the start; `0` leaves it only in `OSP_COURSE_DIR` |
 | `OSP_SEED_LINK_MB` | `10` | course files larger than this (MB) are linked to the read-only original instead of copied |
 | `OSP_APP_PORT` | `8787` | the port RStudio is served on |
 
@@ -173,6 +191,6 @@ RStudio among them (`4.6.2-osp1`).
 | `r-packages.txt` | the R packages |
 | `apt.txt` | the system packages: compilers, libraries, TeX Live |
 | `entrypoint.sh` | starts RStudio, the relay and the gate, and watches them |
-| `osp/` | this image's build step and checks, the course hook, and RStudio's and R's settings |
+| `osp/` | this image's build step and checks, the course hook and `osp-course-update`, and RStudio's and R's settings |
 | `.github/workflows/build-and-push.yml` | builds the image and its `.sif` on every commit to `main` and every release; the same file in every `app-*` repository |
 | `docs/` | the documentation above |

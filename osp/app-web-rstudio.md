@@ -44,7 +44,9 @@ environment variable a package needs, or to copy files into the working
 directory. Whatever it exports reaches R, its packages and RStudio's Terminal.
 How a hook is written is in `/app/osp/README.md`.
 
-The base's own is `40-course.sh`, a course's material (`README.md`).
+The base's own is `40-course.sh`, a course's material (`README.md`): it copies
+plain folders, and runs `osp-course-update` for Git repositories (since
+4.6.2-osp3).
 **Yours: 50 to 79.** A hook with the same name as one of the base's replaces
 it, with a warning at build.
 

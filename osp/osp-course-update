@@ -1,0 +1,154 @@
+#!/bin/bash
+# osp-course-update - bring the course's Git repositories into the working
+# directory. Run at the start of every session, and by anyone in the Terminal
+# when the course has published something new.
+#
+# Every bare Git repository in OSP_COURSE_DIR (/course) gets a folder of the
+# same name in the working directory: /course/Labs -> Labs. The first time it
+# is cloned; after that, what is new in the repository is merged in:
+#
+#   - files of the user's own stay, and so do changes to the course's files.
+#     Where the user and the course changed the same lines, the user's stay;
+#   - a course file that the user deleted or renamed comes back, as the course
+#     has it now;
+#   - a new course file with the name of a file of the user's own: the user's
+#     is renamed, with the date and time in its name.
+#
+# These are the rules of nbgitpuller, which does the same for JupyterLab, so a
+# folder made by one can be updated by the other. The user's changes are
+# committed in the folder before a merge. A folder that is not a Git
+# repository is left alone.
+#
+# Prints a line for each repository; exits 1 if one could not be brought in.
+set -u
+course=${OSP_COURSE_DIR:-/course}
+work=${OSP_WORK_DIR:-$PWD}
+rc=0
+say()  { printf '[course] %s\n' "$*"; }
+fail() { printf '[course] %s\n' "$*" >&2; rc=1; }
+
+# git, without the user's hooks and settings that would stop an unattended
+# merge, and with a limit on its time.
+_git() {
+    timeout 120 env GIT_TERMINAL_PROMPT=0 LC_ALL=C git \
+        -c core.hooksPath=/dev/null -c commit.gpgsign=false -c gc.autoDetach=false \
+        -c user.name=osp-course-update -c user.email=osp-course-update@localhost "$@"
+}
+_quiet() { # git, its output shown only when it fails
+    local out
+    out=$(_git "$@" 2>&1) && return 0
+    printf '%s\n' "$out" | tail -n 5 >&2
+    return 1
+}
+
+changed() { # <folder> <commit> <commit>: the files that differ, sorted
+    _git -C "$1" -c core.quotePath=false diff --no-renames --name-only "$2" "$3" | LC_ALL=C sort
+}
+
+is_repository() { [ -f "$1/HEAD" ] && [ -d "$1/objects" ] && [ -d "$1/refs" ]; }
+
+first_copy() { # <repository> <branch> <folder>
+    local tmp
+    tmp=$(mktemp -d "$work/.osp-course-XXXXXX") || return 1
+    if _quiet clone -q --depth 1 --branch "$2" -- "file://$1" "$tmp/new" && mv -T "$tmp/new" "$3"; then
+        rmdir "$tmp"
+    else
+        rm -rf "$tmp"
+        return 1
+    fi
+}
+
+update() { # <repository> <branch> <folder>
+    local repo=$1 branch=$2 dir=$3 theirs=refs/remotes/origin/$2 f new base both lock
+    lock=$dir/.git/index.lock
+    if [ -e "$lock" ]; then
+        # Left behind by a session that was stopped, unless it is recent.
+        if [ -n "$(find "$lock" -mmin +10 2>/dev/null)" ]; then
+            rm -f "$lock"
+        else
+            echo "another program is working in ${dir##*/}; try again in ten minutes" >&2
+            return 1
+        fi
+    fi
+    _quiet -C "$dir" fetch -q --no-tags "file://$repo" "+refs/heads/$branch:$theirs" || return 1
+
+    # Course files the user deleted come back: as the course has them now, or,
+    # when the course deleted them too, only so that the merge can do that.
+    while IFS= read -r -d '' f; do
+        if _git -C "$dir" cat-file -e "$theirs:$f" 2>/dev/null; then
+            _quiet -C "$dir" checkout "$theirs" -- "$f" || return 1
+            say "${dir##*/}/$f is back, as the course has it"
+        else
+            _quiet -C "$dir" checkout HEAD -- "$f" || return 1
+        fi
+    done < <(_git -C "$dir" ls-files --deleted -z)
+
+    if _git -C "$dir" merge-base --is-ancestor "$theirs" HEAD 2>/dev/null; then
+        say "${dir##*/}: nothing new"
+        return 0
+    fi
+
+    # A file of the user's own where the course now has one.
+    while IFS= read -r -d '' f; do
+        [ -e "$dir/$f" ] || [ -L "$dir/$f" ] || continue
+        _git -C "$dir" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && continue
+        new=${f##*/}
+        case $new in
+            ?*.*) new="${new%.*}__$(date +%Y%m%d%H%M%S).${new##*.}" ;;
+            *)    new="${new}__$(date +%Y%m%d%H%M%S)" ;;
+        esac
+        case $f in */*) new="${f%/*}/$new" ;; esac
+        mv -nT -- "$dir/$f" "$dir/$new" || return 1
+        say "your ${dir##*/}/$f is now $new: the course has a file of that name"
+    done < <(_git -C "$dir" diff --no-renames --diff-filter=A --name-only -z HEAD "$theirs")
+
+    # The user's changes, committed, so that they can be merged.
+    _quiet -C "$dir" reset -q --mixed || return 1
+    if ! _git -C "$dir" diff-files --quiet; then
+        _quiet -C "$dir" commit -q --no-verify --allow-empty -am "Automatic commit by osp-course-update" || return 1
+    fi
+    both=
+    if base=$(_git -C "$dir" merge-base HEAD "$theirs" 2>/dev/null); then
+        both=$(LC_ALL=C comm -12 <(changed "$dir" "$base" HEAD) <(changed "$dir" "$base" "$theirs") \
+            | LC_ALL=C comm -12 - <(changed "$dir" HEAD "$theirs"))
+    fi
+    if ! _git -C "$dir" merge --no-edit --no-verify --ff -Xours "$theirs" >/dev/null 2>&1; then
+        # A file the course deleted and the user changed: the user's is kept.
+        if ! { _git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null \
+                && _quiet -C "$dir" commit -q --no-verify -am "Automatic merge by osp-course-update"; }; then
+            _git -C "$dir" merge --abort >/dev/null 2>&1
+            echo "the course's changes could not be merged into ${dir##*/}; it is as it was" >&2
+            return 1
+        fi
+    fi
+    say "${dir##*/}: updated"
+    if [ -n "$both" ]; then
+        say "  changed by you and by the course (where they overlap, yours is kept):"
+        printf '%s\n' "$both" | sed 's/^/             /'
+    fi
+}
+
+found=
+for repo in "$course"/*/; do
+    repo=${repo%/}
+    is_repository "$repo" || continue
+    found=1
+    name=${repo##*/}
+    name=${name%.git}
+    dir=$work/$name
+    if ! branch=$(_git --git-dir="$repo" symbolic-ref -q --short HEAD 2>/dev/null) || [ -z "$branch" ]; then
+        fail "$repo names no branch; nothing brought in"
+    elif [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
+        if first_copy "$repo" "$branch" "$dir"; then
+            say "$name: new, from $repo"
+        else
+            fail "$name could not be copied from $repo (above)"
+        fi
+    elif [ ! -d "$dir/.git" ]; then
+        fail "$dir is not a Git repository, so it is left as it is; rename it to get the course's $name"
+    elif ! update "$repo" "$branch" "$dir"; then
+        fail "$name was not updated (above)"
+    fi
+done
+[ -n "$found" ] || say "no course repository in $course"
+exit "$rc"
