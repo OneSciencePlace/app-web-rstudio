@@ -84,8 +84,9 @@ as `<inst>-<course>-<term>`) changes the launch arguments above:
   `--home <the user's home folder>:/home/ospuser --pwd /home/ospuser`, with
   `TMPDIR` and `XDG_CACHE_HOME` in the home
   ([osp-portal.md](osp-portal.md#a-persistent-home));
-- the course's material, read-only: `--bind <course folder>:/course:ro`. It is
-  copied into the home at the start, never over what is there
+- the course's material, read-only: `--bind <course folder>:/course:ro`, or
+  `--bind <bare Git repository>:/course/<name>:ro`. It is brought into the home
+  at the start, and students' own changes stay
   (`OSP_SEED_COURSE`, `OSP_SEED_LINK_MB`: the
   [README](../README.md#a-courses-material));
 - `OSP_RSTUDIO_PROJECT` set to a folder of that material, if RStudio should

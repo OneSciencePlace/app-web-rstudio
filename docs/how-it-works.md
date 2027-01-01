@@ -124,6 +124,27 @@ or opening another, is respected from then on. With a home that lasts, RStudio
 goes back to the project that was open last, and `OSP_RSTUDIO_PROJECT` then
 does nothing.
 
+## A course's material
+
+`osp/session.d/40-course.sh` looks at what is in `OSP_COURSE_DIR`. Plain
+folders and files are copied, never over what exists. For a bare Git repository
+it runs `osp-course-update` (`/app/osp/osp-course-update`, linked from
+`/usr/local/bin`):
+
+- the first time, a clone of the branch the repository's `HEAD` names, with
+  its latest commit only, into a folder of the repository's name;
+- after that, a fetch and `git merge -Xours`. Before the merge, course files
+  that were deleted are put back, files of the user's own that are in the way
+  are renamed, and the user's changes are committed in the folder, as
+  `osp-course-update`. With nothing new in the repository, nothing is committed.
+
+It reads the repository from the mounted folder, not from the folder's
+`origin`, so the session needs no network for it. A folder that nbgitpuller
+made in JupyterLab is updated in the same way. A folder of that name that is
+not a Git repository is left alone. What happened is in the session's log, in
+lines starting `[course]`, and on the screen when the command is run in the
+Terminal; a repository that cannot be brought in does not stop the session.
+
 ## The idle timeout
 
 With `OSP_RSTUDIO_IDLE_MINUTES` above `0`, RStudio saves an idle R session's
@@ -147,7 +168,7 @@ the next session; otherwise they are in the job directory.
 | `OSP_RSTUDIO_IDLE_MINUTES` | `0` | the idle timeout, which ends the session; `0`: none |
 | `OSP_CRAN_REPO` | the address in `/app/osp/r-repo` | a date, `latest` or an address (`osp/cran-repo`) |
 | `OSP_COURSE_DIR` | `/course` | where a course's material is mounted, read-only |
-| `OSP_SEED_COURSE` | `1` | copy it into the working directory at the start (never overwriting); `0` to skip |
+| `OSP_SEED_COURSE` | `1` | bring it into the working directory at the start ([below](#a-courses-material)); `0` to skip |
 | `OSP_SEED_LINK_MB` | `10` | course files larger than this (MB) are linked, not copied |
 | `R_LIBS_USER`, `RSTUDIO_DATA_HOME` | see "Where files go" | set by the job, they are kept |
 | `OSP_RSTUDIO_STOP_SECONDS` | `2` | how long R sessions get to finish when the session ends |

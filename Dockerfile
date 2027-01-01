@@ -1,7 +1,7 @@
 # The shared session files (web/) and the build tools (osp/) come from the kit
 # image, app-kit, rather than a copy kept in this repo: a change to them
 # reaches this image by bumping this line.
-FROM ghcr.io/onescienceplace/app-kit:1.6.0@sha256:def7be825c351c0ab11883f92a7b88413494e200bb0fcc96b58dfcbfbf881ec8 AS kit
+FROM ghcr.io/onescienceplace/app-kit:1.6.1@sha256:0cfdcc938d6aec35e7ac3fef1ce8a5ab2476ed5f7ca6c51b0e0bc4d6765d8772 AS kit
 
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
@@ -89,8 +89,9 @@ EXPOSE 8787
 RUN chmod g=u /etc/passwd /etc/group
 
 # This image's parts of /app/osp (osp/app-web-rstudio.md): what its hooks may
-# rely on, the course hook, its checks, the relay's configuration, and the two
-# scripts that run RStudio and its R sessions. Rprofile.site: where
+# rely on, the course hook and osp-course-update (a command, for a course's Git
+# repositories), its checks, the relay's configuration, and the two scripts
+# that run RStudio and its R sessions. Rprofile.site: where
 # install.packages() downloads from, and the project to open. logging.conf:
 # where RStudio's logs go. rstudio-prefs.json: preferences for everyone, which a
 # user's own replace (RStudio's Terminal without WebSockets, so it uses
@@ -104,7 +105,9 @@ COPY entrypoint.sh /app/entrypoint.sh
 RUN cat /app/osp/Rprofile.site >> "$(R RHOME)/etc/Rprofile.site" \
     && mkdir -p /etc/rstudio && cp /app/osp/logging.conf /app/osp/rstudio-prefs.json /etc/rstudio/ \
     && chmod -R a+rX /app /etc/rstudio "$(R RHOME)/etc" "$(R RHOME)/site-library" \
-    && chmod 0755 /app/entrypoint.sh /app/osp/cran-repo /app/osp/osp-rstudio /app/osp/osp-rsession
+    && chmod 0755 /app/entrypoint.sh /app/osp/cran-repo /app/osp/osp-rstudio /app/osp/osp-rsession \
+        /app/osp/osp-course-update \
+    && ln -s /app/osp/osp-course-update /usr/local/bin/osp-course-update
 
 # Mount points. /data: writable by whoever runs the container, so a run
 # without a bind mount still works for a non-root user. /course: where an app

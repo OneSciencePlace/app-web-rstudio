@@ -101,8 +101,9 @@ XDG_CACHE_HOME=/home/ospuser/.osp_tmp/cache
   last from one session to the next
   ([how-it-works.md](how-it-works.md#where-files-go)).
 
-A course's material is one more flag, read-only, `--bind <course folder>:/course:ro`:
-it is copied into the home at the start, never over what is there
+A course's material is one more flag, read-only, `--bind <course folder>:/course:ro`
+or `--bind <bare Git repository>:/course/<name>:ro`: it is brought into the home
+at the start, and students' own changes stay
 ([README](../README.md#a-courses-material)).
 
 The details, and Docker's equivalent, are in app-kit's
